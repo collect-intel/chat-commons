@@ -1,0 +1,15 @@
+[build]
+  command = "npx prisma generate && next build"
+  publish = ".next"
+
+[dev]
+  command = "next dev -p 3008"
+  port = 8886
+  publish = ".next"
+  targetPort = 3008
+  framework = "next"
+
+[[redirects]]
+  from = "/api/*"
+  to = "http://localhost:3008/api/:splat"
+  status = 200

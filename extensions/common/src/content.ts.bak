@@ -1,0 +1,509 @@
+import { siteConfigs, getCurrentSiteConfig, getCanonicalUrl } from './config/selectors';
+import { updateStatusIndicator } from './ui/indicator';
+import { renderTurnStatusDot } from './ui/turnDots';
+import { renderCaptureLink } from './ui/capture-link';
+import { renderLiveReactions } from './ui/live-reactions';
+import { refreshStatus, scheduleStatusRefresh } from './state/status';
+import { getBrowserInstance, sendToCaptures, lookupConversationUrl } from './net/api';
+import { APP_ORIGIN } from './config/origin';
+import { ENABLE_CONVERSATION_FEATURES } from './config/features';
+
+let DEBUG = true;
+try {
+  const b = getBrowserInstance();
+  b?.storage?.local?.get('debug').then((v: any) => { if (typeof v?.debug === 'boolean') DEBUG = v.debug; });
+    b?.storage?.onChanged?.addListener?.(async (changes: any, area: string) => {
+    if (area !== 'local') return;
+
+    if (Object.prototype.hasOwnProperty.call(changes, 'debug')) {
+      DEBUG = changes.debug.newValue !== false;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(changes, 'autoShare')) {
+      try {
+        const enabled = changes.autoShare.newValue !== false;
+        vlog('Chat Commons: autoShare storage changed - old:', changes.autoShare.oldValue, 'new:', changes.autoShare.newValue, 'enabled:', enabled);
+        await updateStatusIndicator(enabled ? 'enabled' : 'disabled');
+      } catch (e) {
+        vlog('Chat Commons: autoShare storage change handler error:', e);
+      }
+    }
+
+  });
+} catch {}
+const vlog = (...args: any[]) => { try { if (DEBUG) console.log(...args); } catch {} };
+
+console.log('Captures Extension Initializing with APP_ORIGIN:', APP_ORIGIN);
+
+async function getAutoShareSetting(): Promise<'enabled' | 'disabled' | 'unknown'> {
+  try {
+    const b = getBrowserInstance();
+    if (b && b.storage) {
+      const st = await b.storage.local.get('autoShare');
+      // only return a known state if it's explicitly a boolean
+      if (typeof st.autoShare === 'boolean') {
+        return st.autoShare ? 'enabled' : 'disabled';
+      }
+    }
+  } catch (e) {
+    vlog('Chat Commons: Error getting autoShare setting', e);
+  }
+  return 'unknown';
+}
+
+async function getLiveReactionsSetting(): Promise<boolean> {
+  try {
+    const b = getBrowserInstance();
+    if (b && b.storage) {
+      const st = await b.storage.local.get('liveReactions');
+      return st.liveReactions === true;
+    }
+  } catch (e) {
+    vlog('Captures: Error getting liveReactions setting', e);
+  }
+  return false;
+}
+
+async function populateInitialCaptureState(cfg: any) {
+    const liveReactionsEnabled = await getLiveReactionsSetting();
+    if (!liveReactionsEnabled) return;
+
+    vlog('[Debug] populating initial capture state...');
+
+    if (!cfg || !cfg.turnContainerSelector || !cfg.turn) {
+      vlog('[Debug] Either no site config, turn container selector, or turn function found for this page:', {
+        siteConfig: cfg,
+        turnContainerSelector: cfg?.turnContainerSelector,
+        turnFunction: cfg?.turn,
+      });
+      return;
+    }
+
+    const turns = Array.from(document.querySelectorAll(cfg.turnContainerSelector));
+    vlog('[Debug] Found', turns.length, 'turns matching selector:', cfg.turnContainerSelector);
+    const potentialCaptures: { turnIndex: number; captureId: string }[] = [];
+    const sourceUrl = getCanonicalUrl(location.href);
+
+    turns.forEach((turnEl, turnIndex) => {
+        if (cfg.turn.isAITurn(turnEl)) {
+            // Tier 1: Provider ID
+            let captureId = cfg.turn.getTurnId ? cfg.turn.getTurnId(turnEl) : null;
+            let idType = 'PROVIDER_ID';
+            
+            // Tier 2: Content Hash Fallback
+            if (!captureId) {
+                let userTurnEl = null;
+                for (let i = turnIndex - 1; i >= 0; i--) {
+                    if (!cfg.turn.isAITurn(turns[i])) {
+                        userTurnEl = turns[i];
+                        break;
+                    }
+                }
+                if (userTurnEl) {
+                    const promptContent = (userTurnEl as HTMLElement).innerText;
+                    const responseContent = (turnEl as HTMLElement).innerText;
+                    const contentToHash = `${sourceUrl}${promptContent}${responseContent}`;
+                    captureId = `hash_${hashString(contentToHash)}`;
+                    idType = 'CONTENT_HASH';
+                }
+            }
+
+            if (captureId) {
+                vlog(`[Debug] Turn ${turnIndex}: Found potential capture. ID (${idType}): ${captureId}`);
+                potentialCaptures.push({ turnIndex, captureId });
+            }
+        }
+    });
+
+    if (potentialCaptures.length === 0) {
+        vlog('[Debug] No potential captures found on page.');
+        return;
+    }
+
+    vlog(`[Debug] Found ${potentialCaptures.length} potential captures. Looking up IDs:`, potentialCaptures.map(p => p.captureId));
+
+    try {
+        const response = await fetch(`${APP_ORIGIN}/api/captures/lookup-by-turns`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ captureIds: potentialCaptures.map(p => p.captureId) }),
+        });
+
+        if (response.ok) {
+            const results = await response.json();
+            vlog('[Debug] Server lookup response:', results);
+            
+            if (Object.keys(results).length === 0) {
+                vlog('[Debug] Server found no matching captures.');
+            }
+
+            for (const item of potentialCaptures) {
+                const result = results[item.captureId];
+                if (result) {
+                    vlog(`[Debug] Match found for turn ${item.turnIndex}. Rendering ${result.heartCount} hearts.`);
+                    capturedTurnToMessageId.set(item.turnIndex, result.messageId);
+                    
+                    const turnEl = turns[item.turnIndex];
+                    const captureContainer = turnEl.querySelector(`[id^="captures-capture-container-"]`);
+                    if (captureContainer) {
+                        let liveReactionContainer = captureContainer.querySelector('.captures-live-reactions-container');
+                        if (!liveReactionContainer) {
+                            liveReactionContainer = document.createElement('div');
+                            liveReactionContainer.className = 'captures-live-reactions-container';
+                            captureContainer.appendChild(liveReactionContainer);
+                        }
+                        vlog(`[Debug] Calling renderLiveReactions for turn ${item.turnIndex}`);
+                        renderLiveReactions(liveReactionContainer as HTMLElement, result.heartCount);
+                    }
+                }
+            }
+            // After populating historic data, initialize live updates
+            await initializeLiveReactions();
+        }
+    } catch (error) {
+        console.error('Failed to populate initial capture state:', error);
+    }
+}
+
+function getSourceNode(): HTMLElement { return document.body; }
+
+let debounceTimer: any;
+let lastContentHash: number | null = null;
+let lastAutoSaveAt = 0;
+const AUTO_SAVE_MIN_INTERVAL_MS = 20000;
+let eventSource: EventSource | null = null;
+const capturedTurnToMessageId = new Map<number, string>();
+
+function hashString(str: string) { let h = 0; for (let i=0;i<str.length;i++){ const c=str.charCodeAt(i); h=(h<<5)-h+c; h|=0;} return h; }
+
+async function attachConversationLinkIfAvailable() {
+  const sourceUrl = getCanonicalUrl(location.href);
+  if (!sourceUrl) return;
+  const convUrl = await lookupConversationUrl(sourceUrl, DEBUG);
+  if (convUrl) {
+    // The indicator may or may not exist yet, but if it does, set the attribute.
+    // The next render will pick it up.
+    const indicator = document.getElementById('captures-status-indicator');
+    if (indicator) {
+      indicator.setAttribute('data-conversation-url', convUrl);
+    }
+  }
+}
+
+let isRefreshing = false;
+let refreshDebounceTimer: any;
+
+async function refreshUI() {
+  if (isRefreshing) {
+    vlog('[Debug] Refresh already in progress. Skipping.');
+    return;
+  }
+  isRefreshing = true;
+  vlog('[Debug] ----------------- Starting UI Refresh -----------------');
+
+  try {
+    const cfg = getCurrentSiteConfig();
+    if (!cfg) {
+      vlog('[Debug] No site config found during refresh. Aborting.');
+      isRefreshing = false;
+      return;
+    }
+    vlog('[Debug] Site config found:', { turnContainerSelector: cfg.turnContainerSelector });
+
+    const turns = Array.from(document.querySelectorAll(cfg.turnContainerSelector));
+    if (turns.length === 0) {
+        vlog('[Debug] No turns found on page. Aborting refresh.');
+        isRefreshing = false;
+        return;
+    }
+    vlog(`[Debug] Found ${turns.length} turns.`);
+
+    // Step 1: Populate capture state first
+    await populateInitialCaptureState(cfg);
+
+    // Step 2: Refresh conversation status and render everything
+    await refreshStatus(cfg.turnContainerSelector, cfg.turn.isAITurn, (idx, status) => {
+      const turnEl = turns[idx];
+      if (!turnEl) return;
+
+      let finalStatus = status;
+      if (capturedTurnToMessageId.has(idx)) {
+        finalStatus = 'saved';
+      }
+
+      if (ENABLE_CONVERSATION_FEATURES) {
+        renderTurnStatusDot(turnEl, cfg, idx, finalStatus, (mode) => sendToCaptures(mode, idx, DEBUG));
+      }
+
+      if (cfg.turn.isAITurn(turnEl)) {
+        let target = turnEl.querySelector(cfg.turn.targetSelector);
+        if (target && cfg === siteConfigs.chatGPT) {
+          target = target.parentElement;
+        }
+
+        if (target) {
+          const captureContainerId = `captures-capture-container-${idx}`;
+          let captureContainer = target.querySelector(`#${captureContainerId}`);
+          if (!captureContainer) {
+            captureContainer = document.createElement('div');
+            captureContainer.id = captureContainerId;
+            Object.assign((captureContainer as HTMLElement).style, {
+              display: 'inline-flex',
+              alignItems: 'center',
+              marginLeft: '8px',
+            });
+            target.appendChild(captureContainer);
+          }
+          renderCaptureLink(captureContainer as HTMLElement, { onCapture: () => handleCapture(idx, turns, cfg) });
+        }
+      }
+    }, DEBUG);
+    
+    vlog('[Debug] ----------------- UI Refresh Completed -----------------');
+
+  } catch (error) {
+    console.error('[Debug] Error during UI refresh:', error);
+  } finally {
+    isRefreshing = false;
+  }
+}
+
+function scheduleRefresh() {
+    clearTimeout(refreshDebounceTimer);
+    refreshDebounceTimer = setTimeout(refreshUI, 1500); // Increased debounce
+}
+
+async function handleCapture(turnIndex: number, allTurns: Element[], cfg: any) {
+  vlog(`CaptureLink: Clicked for turn index ${turnIndex}`);
+  const aiTurnEl = allTurns[turnIndex];
+  if (!aiTurnEl) {
+    console.error('CaptureLink: Could not find AI turn element for index', turnIndex);
+    return;
+  }
+
+  // Find the preceding user prompt. This assumes a simple user/ai/user/ai structure.
+  let userTurnEl = null;
+  for (let i = turnIndex - 1; i >= 0; i--) {
+    if (!cfg.turn.isAITurn(allTurns[i])) {
+      userTurnEl = allTurns[i];
+      break;
+    }
+  }
+
+  if (!userTurnEl) {
+    console.error('CaptureLink: Could not find preceding user prompt for AI turn index', turnIndex);
+    return;
+  }
+
+  const promptContent = (userTurnEl as HTMLElement).innerText;
+  const responseContent = (aiTurnEl as HTMLElement).innerText;
+  const sourceUrl = getCanonicalUrl(location.href);
+
+  if (!sourceUrl) {
+    console.error('CaptureLink: Could not determine canonical source URL.');
+    return;
+  }
+
+  // Tier 1: Provider-Specific Stable ID
+  let captureId = cfg.turn.getTurnId ? cfg.turn.getTurnId(aiTurnEl) : null;
+  let idType = 'PROVIDER_ID';
+
+  // Tier 2: Content Hash Fallback
+  if (!captureId) {
+    vlog('CaptureLink: No provider ID found, falling back to content hash.');
+    const contentToHash = `${sourceUrl}${promptContent}${responseContent}`;
+    captureId = `hash_${hashString(contentToHash)}`; // Prefix to avoid collisions with provider IDs
+    idType = 'CONTENT_HASH';
+  }
+
+  if (!captureId) {
+    console.error('CaptureLink: Could not generate a capture ID.');
+    return;
+  }
+
+  // BEGIN MODIFICATION: Store messageId for live reactions
+  // In a real app, we'd get this from the backend response, but for now,
+  // we'll use the captureId as a proxy since it's unique to the turn.
+  // NOTE: This assumes captureId can stand in for a messageId. A more robust
+  // solution would be to get the actual message ID after creation.
+  const aiMessageId = captureId; 
+  
+  capturedTurnToMessageId.set(turnIndex, aiMessageId);
+  // Making a call to get the *actual* message ID would be better here.
+  // For now, we optimistically assume the captureId can act as messageId for subscription.
+  // The initial state population will correct this on next load.
+
+  vlog('CaptureLink: Generated Capture ID:', captureId, `(type: ${idType})`);
+  
+  // After capturing, re-initialize to subscribe to updates for the new capture
+  await initializeLiveReactions();
+
+  // Optimistically open the new tab.
+  const captureUrl = new URL(`${APP_ORIGIN}/c/${captureId}`);
+  window.open(captureUrl.toString(), '_blank');
+
+  // Send the data to the background script to save
+  const b = getBrowserInstance();
+  if (b && b.runtime && b.runtime.sendMessage) {
+    b.runtime.sendMessage({
+      action: 'create-capture',
+      payload: {
+        captureId,
+        sourceUrl,
+        messages: [
+          { role: 'user', content: promptContent, order: 0 },
+          { role: 'ai', content: responseContent, order: 1 },
+        ],
+        meta: { idType },
+      },
+    });
+  } else {
+    console.error('CaptureLink: Browser runtime not available to send message.');
+  }
+}
+
+async function initializeLiveReactions() {
+  const liveReactionsEnabled = await getLiveReactionsSetting();
+  if (!liveReactionsEnabled) {
+    if (eventSource) {
+      eventSource.close();
+      eventSource = null;
+    }
+    return;
+  }
+
+  const idsToWatch = Array.from(capturedTurnToMessageId.values());
+  if (idsToWatch.length === 0) return;
+
+  // Close existing connection if IDs change
+  if (eventSource) {
+    eventSource.close();
+  }
+
+  const url = new URL(`${APP_ORIGIN}/api/messages/subscribe`);
+  url.searchParams.set('messageIds', idsToWatch.join(','));
+  
+  eventSource = new EventSource(url.toString());
+
+  eventSource.onopen = () => {
+    vlog('Live Reactions: Connection opened for message IDs:', idsToWatch);
+  };
+
+  eventSource.onerror = (err) => {
+    console.error('Live Reactions: EventSource error:', err);
+    eventSource?.close();
+  };
+
+  eventSource.onmessage = (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      const { messageId, annotations } = data;
+      
+      const turnIndex = Array.from(capturedTurnToMessageId.entries()).find(([, id]) => id === messageId)?.[0];
+
+      if (turnIndex !== undefined) {
+        const heartCount = annotations.filter((a: any) => a.data.type === 'heart').length;
+        const cfg = getCurrentSiteConfig();
+        if (cfg) {
+            const turns = Array.from(document.querySelectorAll(cfg.turnContainerSelector));
+            const turnEl = turns[turnIndex];
+            if (turnEl) {
+                const captureContainer = turnEl.querySelector(`[id^="captures-capture-container-"]`);
+                if (captureContainer) {
+                    let liveReactionContainer = captureContainer.querySelector('.captures-live-reactions-container');
+                    if (!liveReactionContainer) {
+                        liveReactionContainer = document.createElement('div');
+                        liveReactionContainer.className = 'captures-live-reactions-container';
+                        captureContainer.appendChild(liveReactionContainer);
+                    }
+                    renderLiveReactions(liveReactionContainer as HTMLElement, heartCount);
+                }
+            }
+        }
+      }
+    } catch (e) {
+      console.error('Live Reactions: Error parsing message:', e);
+    }
+  };
+}
+
+function handleMutation() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(async () => {
+    if (!ENABLE_CONVERSATION_FEATURES) return;
+    const autoShareState = await getAutoShareSetting();
+    if (autoShareState !== 'enabled') return;
+
+    const currentContent = getSourceNode().innerText;
+    const currentHash = hashString(currentContent);
+    if (currentHash === (lastContentHash as any)) return;
+    const now = Date.now(); if (now - lastAutoSaveAt < AUTO_SAVE_MIN_INTERVAL_MS) return;
+    await updateStatusIndicator('syncing');
+    lastContentHash = currentHash; lastAutoSaveAt = now;
+    const res: any = await sendToCaptures('full', undefined, DEBUG);
+    if (res && res.status === 'success') {
+      vlog('Chat Commons: Auto-save successful.', res.conversationUrl);
+      const indicator = document.getElementById('captures-status-indicator');
+      if (indicator && res.conversationUrl) indicator.setAttribute('data-conversation-url', res.conversationUrl);
+      await updateStatusIndicator('success');
+      setTimeout(async () => {
+        const latestState = await getAutoShareSetting();
+        if (latestState !== 'unknown') {
+          await updateStatusIndicator(latestState);
+        }
+      }, 3000);
+    } else {
+      console.error('Chat Commons: Auto-save failed.', res?.message);
+      lastContentHash = null;
+      await updateStatusIndicator('error', 'Sync Failed');
+      setTimeout(async () => {
+        const latestState = await getAutoShareSetting();
+        if (latestState !== 'unknown') {
+          await updateStatusIndicator(latestState);
+        }
+      }, 4000);
+    }
+  }, 2000);
+}
+
+function runInjectionLogic() {
+  // Legacy turn button injection removed - now handled by unified capsule in refreshUI
+}
+
+async function bootstrap() {
+  vlog('Chat Commons: Content script initializing');
+
+  // On boot, explicitly hide the indicator until we know the user's preference.
+  if (ENABLE_CONVERSATION_FEATURES) {
+    await updateStatusIndicator('hidden');
+    const initialState = await getAutoShareSetting();
+    if (initialState !== 'unknown') {
+      await updateStatusIndicator(initialState);
+    }
+    await attachConversationLinkIfAvailable();
+  }
+
+  // Initial call
+  scheduleRefresh();
+
+  const mainObserver = new MutationObserver(scheduleRefresh);
+  mainObserver.observe(document.body, { childList: true, subtree: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      scheduleRefresh();
+    }
+  });
+
+  window.addEventListener('online', scheduleRefresh);
+
+  const autoObserver = new MutationObserver(handleMutation);
+  if (ENABLE_CONVERSATION_FEATURES) {
+    autoObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+}
+
+bootstrap();
+
+
+

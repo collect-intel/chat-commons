@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Commons</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <div class="container">
+        <div id="loader" class="loader-container">
+            <div class="spinner"></div>
+            <p>Loading...</p>
+        </div>
+        <div id="main-content" class="hidden">
+            <div class="header">
+                <img src="../icons/icon32.png" alt="Chat Commons Logo" class="logo">
+                <h1 id="popup-title">Chat Commons</h1>
+            </div>
+            <div id="error-area" class="error-area hidden">
+                <p id="error-text"></p>
+            </div>
+            <!--hiding status for now, we do not need it -->
+            <div id="status-area" class="status">
+                <p id="status-text"><a href="#" id="open-options-link" class="underline">Open options and manage your shared conversations.</a></p>
+            </div>
+            <div id="sync-status" class="sync-status hidden">
+                <hr class="divider">
+                <p class="access-level-title">Auto-share status</p>
+                <div id="sync-active" class="sync-block hidden">
+                    <p><strong>Syncing now</strong></p>
+                    <ul id="sync-active-list"></ul>
+                </div>
+                <div id="sync-recent" class="sync-block hidden">
+                    <p><strong>Recent</strong></p>
+                    <ul id="sync-recent-list"></ul>
+                </div>
+            </div>
+            <div id="actions-area" class="actions hidden">
+                <button id="save-button" class="btn btn-primary">Save Conversation</button>
+                <a href="#" id="view-button" class="btn btn-secondary hidden" target="_blank" rel="noopener noreferrer">View Conversation</a>
+            </div>
+            <div class="config-area">
+                <hr class="divider">
+                <div class="toggle-group">
+                    <label for="auto-share-toggle" class="toggle-label">Automatic Sharing</label>
+                    <label class="switch">
+                        <input type="checkbox" id="auto-share-toggle">
+                        <span class="slider round"></span>
+                    </label>
+                </div>
+              
+              <p class="blurb">When enabled, conversations will be saved automatically.</p>
+            </div>
+            <div class="access-level-area">
+                <hr class="divider">
+                <p class="access-level-title">Data Access Level</p>
+                <div class="radio-group">
+                    <label>
+                        <input type="radio" name="accessLevel" value="cip" checked>
+                        <span>Only Collective Intelligence Project</span>
+                    </label>
+                    <label>
+                        <input type="radio" name="accessLevel" value="academic">
+                        <span>Academic Research</span>
+                    </label>
+                </div>
+                <p class="blurb">This choice determines who can access your submitted data. <a href="#" id="learn-more-link" target="_blank" rel="noopener noreferrer">Learn more</a>.</p>
+            </div>
+        </div>
+    </div>
+    <script src="../browser-polyfill.js"></script>
+    <script src="../config/features.js"></script>
+    <script src="../config/origin.js"></script>
+    <script src="popup.js"></script>
+</body>
+</html>

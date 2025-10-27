@@ -1,0 +1,71 @@
+╔════════════════════════════════════════════════════════════════════════╗
+║                                                                        ║
+║     FIREFOX EXTENSION REVIEWERS: START HERE                            ║
+║                                                                        ║
+╚════════════════════════════════════════════════════════════════════════╝
+
+Hello! Thank you for reviewing the Chat Commons Firefox extension.
+
+IMPORTANT: This is a MONOREPO containing both:
+  1. A browser extension (Firefox + Chrome)  ← YOU ARE REVIEWING THIS
+  2. A Next.js web app (the backend)
+
+→ Please read: docs/FIREFOX_SUBMISSION.md
+   This explains the repo structure, build process, and security notes.
+
+QUICK BUILD INSTRUCTIONS
+═════════════════════════
+
+1. pnpm install
+
+2. APP_ORIGIN="https://chatcommons.org" \
+   INGRESS_SECRET="ChatCommons101" \
+   pnpm build:extension
+
+3. pnpm ext:zip
+
+Output: build/captures-firefox-v1.0.0.zip
+
+EXTENSION CODE LOCATION
+═══════════════════════
+
+extensions/
+  ├── firefox/          ← Firefox-specific files (manifest, background)
+  ├── common/src/       ← Shared TypeScript source code
+  └── scripts/          ← Build scripts (secret injection)
+
+WEB APP CODE (IGNORE THESE)
+═══════════════════════════
+
+app/                    ← Next.js web app
+prisma/                 ← Database schemas
+next.config.ts          ← Next.js config
+netlify.toml           ← Deployment config
+
+DOCUMENTATION
+═════════════
+
+📖 docs/FIREFOX_SUBMISSION.md    ← Complete submission guide
+
+BUILD PROCESS SUMMARY
+═════════════════════
+
+The build script (scripts/inject-secret.js) performs:
+
+1. TypeScript → JavaScript compilation
+2. Secret injection:
+   'SUPER_SECRET_VALUE' → 'ChatCommons101'
+3. URL replacement:
+   'http://localhost:8886' → 'https://chatcommons.org'
+4. Manifest cleanup:
+   Removes localhost from host_permissions
+
+Source files keep localhost for local development.
+Build output removes it for production.
+
+QUESTIONS?
+══════════
+
+See docs/FIREFOX_REVIEWER_README.md for detailed answers to common questions.
+
+Thank you! 🙏

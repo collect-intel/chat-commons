@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Commons Options</title>
+    <link rel="stylesheet" href="options.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <img src="icons/icon48.png" alt="Chat Commons Logo">
+            <h1>Chat Commons Options</h1>
+        </header>
+
+        <main>
+            <section id="settings">
+                <h2>🔧 Extension Settings</h2>
+                <div class="setting-card" id="auto-share-card">
+                    <div class="setting-description">
+                        <h3>Automatic Sharing</h3>
+                        <p>Save entire conversations automatically as you chat. When enabled, a status indicator appears in the page header.</p>
+                    </div>
+                    <div class="setting-control">
+                        <label class="switch">
+                            <input type="checkbox" id="auto-share-toggle">
+                            <span class="slider round"></span>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <section id="appearance-settings">
+                <h2>🎨 Appearance</h2>
+                <div class="setting-card">
+                    <div class="setting-description">
+                        <h3>Visual Theme</h3>
+                        <p>Choose how the extension's interface elements look on AI chat sites.</p>
+                    </div>
+                    <div class="setting-control">
+                        <select id="theme-select">
+                            <option value="geometric">Geometric - Modern morphing shapes with gradients</option>
+                            <option value="retro">Retro - Bold 80s/90s style with sharp edges</option>
+                            <option value="minimal">Minimal - Clean, non-intrusive design</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            <section id="owner-items">
+                <h2>📚 Your Captures</h2>
+                <div class="option-card">
+                    <div class="items-intro">
+                        <p>View and manage all your saved AI interactions. Manual captures are single exchanges, while auto-saved items are full conversations.</p>
+                    </div>
+                    <div class="owner-actions">
+                        <button id="load-items" class="btn btn-primary">📥 Load My Items</button>
+                        <button id="delete-all" class="btn btn-danger btn-sm">🗑️ Delete All</button>
+                    </div>
+                    <div id="owner-items-status" class="status hidden" role="status" aria-live="polite"></div>
+                    <div class="owner-lists">
+                        <ul id="items-list" class="item-list unified-list"></ul>
+                        <div id="pagination-controls" class="pagination-controls hidden">
+                            <button id="load-more" class="btn btn-secondary btn-sm">Load More</button>
+                            <span id="items-count" class="items-count"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="owner-token">
+                <h2>🔑 Account Management</h2>
+                <div class="option-card">
+                    <div class="token-intro">
+                        <h3>Your Owner Token</h3>
+                        <p>This unique token lets you manage your items from any device. <strong>Keep it safe</strong> — it's like a password for your saved content.</p>
+                    </div>
+                    <div class="owner-token-row">
+                        <input id="owner-token-input" type="text" readonly placeholder="Loading token…" />
+                        <button id="copy-owner-token" class="btn btn-secondary btn-sm">📋 Copy</button>
+                        <a id="manage-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm">🌐 Web Manager</a>
+                    </div>
+                </div>
+            </section>
+
+            <section id="advanced-settings">
+                <h2>⚙️ Advanced Options</h2>
+                <div class="setting-card">
+                    <div class="setting-description">
+                        <h3>Live Reactions</h3>
+                        <p>See reactions from capture pages appear in real-time on the original AI chat site.</p>
+                    </div>
+                    <div class="setting-control">
+                        <label class="switch">
+                            <input type="checkbox" id="live-reactions">
+                            <span class="slider round"></span>
+                        </label>
+                    </div>
+                </div>
+                <div class="setting-card">
+                    <div class="setting-description">
+                        <h3>Debug Mode</h3>
+                        <p>Show detailed logs in the browser console for troubleshooting.</p>
+                    </div>
+                    <div class="setting-control">
+                        <label class="switch">
+                            <input type="checkbox" id="debug">
+                            <span class="slider round"></span>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+
+            <section id="access-levels">
+                <h2>🔬 Research Data Sharing</h2>
+                <div class="access-intro">
+                    <p>Choose how your saved conversations can be used for AI research. This only applies to <strong>conversations</strong> saved via auto-sharing, not individual captures.</p>
+                </div>
+                
+                <div class="option-card access-option">
+                    <div class="access-content">
+                        <h3>
+                            <input type="radio" name="accessLevel" value="cip" id="cip-radio">
+                            <label for="cip-radio">🏢 Collective Intelligence Project Only</label>
+                        </h3>
+                        <p><span class="badge default">Default</span> Data accessible only to the Chat Commons team and CIP researchers.</p>
+                    </div>
+                </div>
+                
+                <div class="option-card access-option">
+                    <div class="access-content">
+                        <h3>
+                            <input type="radio" name="accessLevel" value="academic" id="academic-radio">
+                            <label for="academic-radio">🎓 Academic Research</label>
+                        </h3>
+                        <p>Data may be shared with verified academic researchers under data-use agreements.</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="about">
+                <h2>ℹ️ About & Legal</h2>
+                <div class="option-card">
+                    <h3>🌐 Useful Links</h3>
+                    <div class="links-grid">
+                        <a href="https://chatcommons.org" target="_blank" rel="noopener noreferrer" class="link-item">
+                            <strong>Chat Commons Website</strong>
+                            <span>Learn more about the project</span>
+                        </a>
+                        <a href="https://chatcommons.org/privacy" target="_blank" rel="noopener noreferrer" class="link-item">
+                            <strong>Privacy Policy</strong>
+                            <span>How we handle your data</span>
+                        </a>
+                    </div>
+                </div>
+                <div class="option-card disclaimer-card">
+                    <h3>⚠️ Important Disclaimer</h3>
+                    <div class="disclaimer-content">
+                        <p><strong>Use at your own risk.</strong> This extension interacts with AI providers like OpenAI and Anthropic. We're not affiliated with them.</p>
+                        <details>
+                            <summary>Read full legal disclaimer</summary>
+                            <p class="legal-text">
+                                You expressly acknowledge and agree that your use of this Extension is at your sole risk. You understand that this Extension interacts with third-party services ('AI Providers') like OpenAI and Anthropic. We are not affiliated with, endorsed by, or in any way officially connected with any AI Providers. Using this Extension may violate the Terms of Service of these AI Providers, which could result in the suspension or termination of your account with them. We are not responsible for any such actions taken by AI Providers. We are a small research non-profit and believe this extension and its use-cases are 'good faith' efforts to help users control their own AI-generated data.
+                            </p>
+                        </details>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>Chat Commons Extension v1.0</p>
+        </footer>
+    </div>
+    <script src="browser-polyfill.js"></script>
+    <script src="config/origin.js"></script>
+    <script src="config/features.js"></script>
+    <script src="options.js"></script>
+</body>
+</html>

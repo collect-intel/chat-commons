@@ -1,0 +1,233 @@
+#captures-widget {
+  position: fixed;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 48px;
+  background-color: transparent;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 9999;
+  transition: transform 0.2s ease-in-out, background-color 0.2s ease-in-out;
+  border: none;
+}
+
+#captures-widget:hover {
+  transform: translateY(-50%) scale(1.1);
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+/* --- Injected Header Button Styles --- */
+#captures-button-chatgpt,
+#captures-button-claude {
+  /* --- Style Reset --- */
+  /* These properties are set to prevent inheritance from the host page. */
+  border: none !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  outline: none !important;
+  transition: background-color 0.2s ease-in-out !important;
+  box-shadow: none !important;
+  min-height: 36px !important;
+
+  /* --- Custom Styles --- */
+  background-color: #e72278 !important;
+  color: white !important;
+  text-shadow: 1px 1px 0 #000;
+  background-repeat: no-repeat !important;
+  background-position: 12px center !important;
+  background-size: 16px 16px !important;
+  padding-left: 36px !important;
+}
+
+#captures-button-chatgpt:hover,
+#captures-button-claude:hover {
+  background-color: #c21b65 !important;
+}
+
+#captures-button-chatgpt.saving,
+#captures-button-claude.saving {
+  opacity: 0.8;
+  cursor: wait;
+}
+
+/* --- End Injected Header Button Styles --- */
+
+#captures-widget.saving {
+  background-color: #f0f0f0;
+  cursor: wait;
+  animation: pulse 1.5s infinite;
+}
+
+/* --- Confirmation Dialog Styles --- */
+#captures-widget.confirming {
+  width: 260px;
+  height: auto;
+  min-height: 100px;
+  border-radius: 12px;
+  background-color: #ffffff;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+  padding: 16px;
+  background-image: none !important;
+  cursor: default;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+#captures-confirm-content p {
+  all: initial;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  text-align: center;
+  margin: 0 0 16px 0;
+  color: #333;
+}
+
+#captures-confirm-actions {
+  display: flex;
+  justify-content: space-around;
+  gap: 10px;
+}
+
+#captures-confirm-actions button {
+  all: initial;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.1s;
+  width: 100%;
+}
+
+#captures-confirm-actions button:active {
+  transform: scale(0.97);
+}
+
+#captures-confirm-yes {
+  background-color: #e72278;
+  color: white;
+}
+#captures-confirm-yes:hover {
+  background-color: #c21b65;
+}
+
+#captures-confirm-cancel {
+  background-color: #f0f0f0;
+  color: #555;
+}
+#captures-confirm-cancel:hover {
+  background-color: #e0e0e0;
+}
+
+/* --- Popover-specific Styles --- */
+#captures-popover {
+  all: initial;
+  position: fixed;
+  z-index: 10000;
+  width: 260px;
+  background-color: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+  padding: 16px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+#captures-widget.success {
+  /* Transform into a bar */
+  width: 160px;
+  border-radius: 25px;
+  background-color: #28a745;
+  pointer-events: auto;
+  transition: all 0.3s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+  overflow: hidden;
+}
+
+#captures-success-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 15px;
+  color: white;
+  font-weight: 500;
+  width: 100%;
+  height: 100%;
+}
+
+#captures-copy-button {
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+  border: none;
+  padding: 5px 10px;
+  border-radius: 15px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: background-color 0.2s;
+}
+
+#captures-copy-button:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+#captures-copy-button:disabled {
+  background: rgba(255, 255, 255, 0.4);
+  cursor: default;
+}
+
+#captures-widget.error {
+  /* Transform into a bar for the message */
+  width: 240px;
+  border-radius: 25px;
+  background-color: #dc3545;
+  animation: shake 0.5s;
+  pointer-events: auto;
+  transition: all 0.3s;
+  overflow: hidden;
+}
+
+#captures-error-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 15px;
+  color: white;
+  font-weight: 500;
+  width: 100%;
+  height: 100%;
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 4px 12px rgba(0, 122, 204, 0.2);
+  }
+  50% {
+    box-shadow: 0 4px 12px rgba(0, 122, 204, 0.6);
+  }
+  100% {
+    box-shadow: 0 4px 12px rgba(0, 122, 204, 0.2);
+  }
+}
+
+@keyframes shake {
+  0%, 100% {
+    transform: translateY(-50%) translateX(0);
+  }
+  25% {
+    transform: translateY(-50%) translateX(-5px);
+  }
+  75% {
+    transform: translateY(-50%) translateX(5px);
+  }
+}

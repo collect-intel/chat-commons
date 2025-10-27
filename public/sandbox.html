@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Captures Capsule Sandbox</title>
+  <style>
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+      line-height: 1.6; 
+      padding: 2em; 
+      background: #f8f9fa;
+      margin: 0;
+    }
+    
+    h1 {
+      color: #333;
+      font-size: 2em;
+      font-weight: 600;
+      margin-bottom: 0.5em;
+    }
+    
+    .subtitle {
+      color: #666;
+      font-size: 1em;
+      margin-bottom: 2em;
+    }
+    
+    button { 
+      padding: 0.6em 1em; 
+      cursor: pointer; 
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: white;
+      color: #333;
+      font-weight: 500;
+    }
+    
+    button:hover {
+      background: #f5f5f5;
+    }
+    
+    select {
+      padding: 0.5em;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: white;
+    }
+    
+    #mock-chat { 
+      background: white;
+      border: 1px solid #ddd;
+      border-radius: 6px; 
+      padding: 20px; 
+      margin-top: 20px;
+    }
+    
+    .turn { 
+      display: grid; 
+      grid-template-columns: 100px 1fr; 
+      gap: 12px; 
+      align-items: start; 
+      padding: 12px 0; 
+      border-bottom: 1px solid #eee; 
+    }
+    .turn:last-child { border-bottom: none; }
+    
+    .role { 
+      font-weight: 600; 
+      color: #666;
+      text-transform: uppercase;
+      font-size: 0.8em;
+    }
+    
+    .content { 
+      white-space: pre-wrap; 
+      color: #333;
+      line-height: 1.4;
+    }
+    
+    .actions { 
+      display: inline-flex; 
+      align-items: center; 
+      margin-top: 8px;
+    }
+    
+    .toolbar { 
+      margin: 1em 0; 
+      display: flex; 
+      gap: 10px; 
+      align-items: center; 
+      flex-wrap: wrap;
+      background: white;
+      padding: 15px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+    
+    .toolbar strong {
+      color: #333;
+      font-weight: 600;
+    }
+  </style>
+  <!-- Note: prefers-reduced-motion is respected by the real capsule shadow CSS -->
+</head>
+<body>
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1em;">
+    <div>
+      <h1 style="margin: 0;">Captures Capsule Sandbox</h1>
+      <p class="subtitle" style="margin: 0.5em 0;">Test the capsule component with different themes and states.</p>
+    </div>
+    <div id="conversation-header-actions" style="display: flex; align-items: center; gap: 10px;">
+      <!-- Indicator will be injected here -->
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <strong>Theme:</strong>
+    <select id="theme-select">
+      <option value="geometric">Geometric</option>
+      <option value="retro" selected>Retro</option>
+      <option value="minimal">Minimal</option>
+    </select>
+    <span style="margin-left: 16px;"></span>
+    <strong>Set all AI turns to:</strong>
+    <button id="all-unsaved">Unsaved</button>
+    <button id="all-pending">Pending</button>
+    <button id="all-saved">Saved</button>
+    <button id="all-error">Error</button>
+    <span style="margin-left: 16px;"></span>
+    <strong>Indicator State:</strong>
+    <button id="indicator-initializing">Initializing</button>
+    <button id="indicator-syncing">Syncing</button>
+    <button id="indicator-success">Success</button>
+    <button id="indicator-error">Error</button>
+    <button id="indicator-enabled">Enabled</button>
+    <button id="indicator-disabled">Disabled</button>
+    <button id="indicator-hidden">Hidden</button>
+  </div>
+
+  <h2>Mock Chat</h2>
+  <div id="mock-chat"></div>
+
+  <script type="module">
+    import { renderCapsule, themeRegistry, updateStatusIndicator, renderCaptureLink } from '/sandbox.esm.js';
+
+    const mock = document.getElementById('mock-chat');
+    const turns = [
+      { role: 'user', content: 'Hello, can you explain the new Captures capsule design?' },
+      { role: 'ai', content: 'The new capsule features geometric morphing shapes that change based on state - from organic curves when unsaved to clean hexagons when saved, with vibrant gradients and smooth animations!' },
+      { role: 'user', content: 'What makes it more "funky" than before?' },
+      { role: 'ai', content: 'We\'ve added multi-color gradients, asymmetric geometric shapes, particle effects, and each annotation button has its own unique geometric form. The popover now has an angled design with shimmer effects!' },
+      { role: 'user', content: 'How does it reflect the Captures brand?' },
+      { role: 'ai', content: 'The design incorporates the colorful, geometric aesthetic from your brand image - using vibrant purples, teals, oranges alongside the signature pink, with morphing shapes that feel dynamic and modern.' },
+    ];
+
+    const aiCapsules = [];
+
+    // Build chat DOM
+    turns.forEach((t, i) => {
+      const row = document.createElement('div'); row.className = 'turn';
+      const role = document.createElement('div'); role.className = 'role'; role.textContent = t.role.toUpperCase();
+      const content = document.createElement('div'); content.className = 'content'; content.textContent = t.content;
+      const actions = document.createElement('div'); actions.className = 'actions';
+      const right = document.createElement('div'); right.appendChild(content); if (t.role === 'ai') right.appendChild(actions);
+      row.appendChild(role); row.appendChild(right); mock.appendChild(row);
+
+      if (t.role === 'ai') {
+        const mount = document.createElement('span'); actions.appendChild(mount);
+        let lastStatus = 'unsaved'; let lastUrl = null;
+        const callbacks = {
+          onTriggerSave: (mode) => {
+            // This can now be simplified to a single "publish" action
+            render('pending');
+            setTimeout(() => render('saved', '/conversation/demo-public-id'), 800);
+            console.log('Simulated save', { turnIndex: i, mode });
+          },
+          // The new, primary callback for the redesigned UI
+          onPublish: (turnIndex, annotation) => {
+            console.log('PUBLISHING...', { turnIndex, annotation });
+            render('pending');
+            setTimeout(() => {
+              console.log('...PUBLISHED!');
+              render('saved', '/conversation/demo-public-id');
+            }, 1200);
+          },
+          getMessageForTurn: (idx) => ({ id: `msg-${idx}` }),
+          sendReaction: (id, value) => console.log('Legacy Reaction', { id, value }),
+          sendFeedback: (id, value) => console.log('Legacy Feedback', { id, value }),
+        };
+        const render = (status, url=null) => {
+          lastStatus = status; lastUrl = url;
+          renderCapsule(mount, i, status, url, callbacks);
+        };
+        const rerender = () => render(lastStatus, lastUrl);
+        render('unsaved');
+        aiCapsules.push({ render, rerender });
+
+        // Add the CaptureLink next to the capsule
+        const captureMount = document.createElement('span');
+        captureMount.style.marginLeft = '8px';
+        actions.appendChild(captureMount);
+        renderCaptureLink(captureMount, {
+          onCapture: () => {
+            console.log(`CAPTURE CLICKED for turn index: ${i}`);
+            alert(`You clicked Capture for the AI message:\n\n"${t.content}"`);
+          }
+        });
+      }
+    });
+
+    // Controls
+    document.getElementById('all-unsaved').addEventListener('click', () => aiCapsules.forEach(c => c.render('unsaved')));
+    document.getElementById('all-pending').addEventListener('click', () => aiCapsules.forEach(c => c.render('pending')));
+    document.getElementById('all-saved').addEventListener('click', () => aiCapsules.forEach(c => c.render('saved', '/conversation/demo-public-id')));
+    document.getElementById('all-error').addEventListener('click', () => aiCapsules.forEach(c => c.render('error')));
+
+
+    // Theme switching
+    document.getElementById('theme-select').addEventListener('change', async (e) => {
+      try {
+        await themeRegistry.setTheme(e.target.value);
+        // Capsules will automatically update via theme change listeners
+      } catch (error) {
+        console.error('Failed to change theme:', error);
+      }
+    });
+
+    // Indicator controls
+    document.getElementById('indicator-initializing').addEventListener('click', () => updateStatusIndicator('initializing'));
+    document.getElementById('indicator-syncing').addEventListener('click', () => updateStatusIndicator('syncing'));
+    document.getElementById('indicator-success').addEventListener('click', () => updateStatusIndicator('success'));
+    document.getElementById('indicator-error').addEventListener('click', () => updateStatusIndicator('error'));
+    document.getElementById('indicator-enabled').addEventListener('click', () => updateStatusIndicator('enabled'));
+    document.getElementById('indicator-disabled').addEventListener('click', () => updateStatusIndicator('disabled'));
+    document.getElementById('indicator-hidden').addEventListener('click', () => updateStatusIndicator('hidden'));
+
+    // Initialize with disabled state
+    updateStatusIndicator('disabled');
+  </script>
+</body>
+</html>
+
+

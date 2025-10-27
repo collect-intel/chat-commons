@@ -1,0 +1,121 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum MessageRole {
+  user
+  ai
+}
+
+enum AccessLevel {
+  cip
+  academic
+  public
+}
+
+model Session {
+  id            String         @id @default(cuid())
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  conversations Conversation[]
+  annotations   Annotation[]
+  meta          Json?
+  wevalRuns     WevalRun[]
+  captures      Capture[]
+}
+
+model Conversation {
+  id                 String       @id @default(cuid())
+  publicId           String       @unique @default(cuid())
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  originalTranscript String?
+  rawTranscript      String?
+  sourceUrl          String?      @unique // Unique for transcript-based sources like ChatGPT, null otherwise
+  ingressHtml        String?
+  accessLevel        AccessLevel  @default(cip)
+  isPublic           Boolean      @default(false)
+  messages           Message[]
+  annotations        Annotation[]
+  session            Session      @relation(fields: [sessionId], references: [id])
+  sessionId          String
+  meta               Json?
+  wevalRuns          WevalRun[]
+  ownerTokenHash     String?
+
+  @@index([ownerTokenHash])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  role           MessageRole // "user" or "ai"
+  content        String
+  order          Int
+  conversation   Conversation? @relation(fields: [conversationId], references: [id])
+  conversationId String?
+  annotations    Annotation[]
+  meta           Json?
+  capture        Capture?     @relation(fields: [captureId], references: [id])
+  captureId      String?
+
+  // Enforce one turn index per conversation. This guards against rare concurrent
+  // ingress writes creating duplicate rows for the same (conversation, order).
+  // Note: Postgres allows multiple NULLs, so this does NOT affect capture messages
+  // where `conversationId` is NULL.
+  @@unique([conversationId, order])
+}
+
+model Annotation {
+  id             String        @id @default(cuid())
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  data           Json
+  session        Session       @relation(fields: [sessionId], references: [id])
+  sessionId      String
+  conversation   Conversation? @relation(fields: [conversationId], references: [id])
+  conversationId String?
+  message        Message?      @relation(fields: [messageId], references: [id])
+  messageId      String?
+
+  @@unique([sessionId, messageId, data])
+}
+
+model WevalRun {
+  id             String       @id @default(cuid())
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  wevalRunId     String       @unique
+  status         String
+  conversation   Conversation? @relation(fields: [conversationId], references: [id])
+  conversationId String?
+  capture        Capture?     @relation(fields: [captureId], references: [id])
+  captureId      String?
+  session        Session      @relation(fields: [sessionId], references: [id])
+  sessionId      String
+  resultPayload  Json?
+}
+
+model Capture {
+  id              String   @id @default(cuid())
+  publicId        String   @unique @default(cuid())
+  captureId       String // Provider ID (e.g., turn-id) or content hash
+  sourceUrl       String
+  messages        Message[]
+  meta            Json? // e.g., { "idType": "PROVIDER_ID" } or { "idType": "CONTENT_HASH" }
+  createdAt       DateTime @default(now())
+  session         Session  @relation(fields: [sessionId], references: [id])
+  sessionId       String
+  wevalRuns       WevalRun[]
+  ownerTokenHash  String?
+
+  @@unique([sourceUrl, captureId])
+  @@index([ownerTokenHash])
+}
